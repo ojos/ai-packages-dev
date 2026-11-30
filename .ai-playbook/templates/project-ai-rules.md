@@ -92,7 +92,7 @@ bash scripts/check-no-secrets.sh   # 終了コード 0 / 標準出力 SECRETS_PA
 
 宣言と実際の外部状態が一致しているかを、機械判定できる形で確かめます（`.ai-playbook/loop-workflow.md`「受け入れ条件の二層」）。
 
-- 実行体: `scripts/acceptance-remote.sh`（DCB が `--with-aws` / `--with-gcp` を選んだときに配置する雛形）
+- 実行体: `scripts/acceptance-remote.sh`（DCB が `--with-aws` / `--with-gcp` / `--with-cloudflare` を選んだときに配置する雛形）
 - 起動方法: `VERIFY_ACCEPTANCE=scripts/acceptance-remote.sh bash scripts/verify.sh`
 - 検証する内容: （記載。**既定はありません**。例: 宣言の差分検出が差分なしを返すこと、宣言したリソースが実在すること）
 - 通す契機: 外部状態の宣言を変更したとき。**反復のたびに回す層ではなく、ローカル事前ゲートにも含めません**（下記「レビューの起動方法」）。

@@ -572,7 +572,7 @@ if [[ -f "$TARGET_DIR/scripts/post-rebuild-check.sh" ]]; then
 fi
 
 # ループコーディングの機構（受け入れゲート）。単体で動作する前提で検査する。
-# acceptance-remote.sh（外部層）は --with-aws / --with-gcp を選んだ構成にだけ存在する
+# acceptance-remote.sh（外部層）は cloud の --with-*（aws / gcp / cloudflare）を選んだ構成にだけ存在する
 # ため、実在検査（require_file）は張らず、あるときだけ構文と実行ビットを見る。
 # 生成後にプロジェクトが検査を書き足すファイルなので、構文の検査対象へ入れる価値がある。
 # 他の 4 本は無条件に配られるので上で require_file 済みで、ここでは中身を見る。
@@ -734,16 +734,20 @@ check_runtime_languages
 
 # devcontainer.json の features から配線済みの cloud ツールを検出し、対応 CLI を確認する。
 # feature キーと CLI 名は 1 対 1 でない（gcp は google-cloud-cli feature → gcloud）。
+# cloudflared の feature は --with-cloudflare の印でもあり、feature を持たない wrangler
+# （postCreate で npm から入れる）もこの印で検査する。
 check_with_features() {
   local devcontainer_json="$TARGET_DIR/.devcontainer/devcontainer.json"
   [[ -f "$devcontainer_json" ]] || return
   # "feature-path:cli-name" の対で検査する。feature path は bootstrap.sh の
   # with_feature_path と一致させる（aws/terraform は devcontainers 名前空間、gcp は
-  # 外部 dhoeric）。bash 3.2 互換のため連想配列は使わない。
+  # 外部 dhoeric、cloudflare は devcontainers-extra）。bash 3.2 互換のため連想配列は使わない。
   local pair feat cli
   for pair in \
     "devcontainers/features/aws-cli:aws" \
     "dhoeric/features/google-cloud-cli:gcloud" \
+    "devcontainers-extra/features/cloudflared:cloudflared" \
+    "devcontainers-extra/features/cloudflared:wrangler" \
     "devcontainers/features/terraform:terraform"; do
     feat="${pair%:*}"
     cli="${pair##*:}"
