@@ -269,6 +269,7 @@ fi
 |---|---|
 | `--with-aws` | AWS CLI feature + `amazonwebservices.aws-toolkit-vscode` 拡張 + Terraform（下記） |
 | `--with-gcp` | Google Cloud CLI feature（外部 `dhoeric`）+ `GoogleCloudTools.cloudcode` 拡張 + Terraform（下記） |
+| `--with-cloudflare` | cloudflared feature（外部 `devcontainers-extra`）+ wrangler（postCreate で npm から導入。node feature を随伴、下記）+ `cloudflare.cloudflare-workers-bindings-extension` 拡張 + Terraform（下記） |
 | `--with-claude` | Claude Code CLI（`@anthropic-ai/claude-code`）+ `anthropic.claude-code` 拡張 + `~/.claude` 永続化 + マージ確認フック（下記）。規範を配置する構成では、共通規範を常時と条件付きの規則に分けて `.claude/rules/` へ生成し、`CLAUDE.md` から全文の取り込みを外す（下記「AI 共通ルールの配置」） |
 | `--with-gemini` | Gemini CLI（`@google/gemini-cli`）+ `Google.gemini-cli-vscode-ide-companion` 拡張 + `~/.gemini` 永続化 |
 | `--with-antigravity` | Antigravity CLI（`agy`）+ `~/.gemini` 永続化 + テレメトリ無効化。**VS Code 拡張は入りません**。**OAuth のみ**で初回に対話ログインが要ります（下記） |
@@ -278,7 +279,8 @@ fi
 
 - **ローカル装備とリモート機構は別フラグ**: `--with-copilot` が配線するのは手元の開発ツール（CLI・拡張・永続 volume）だけで、リモートのレビュー機構は `--with-copilot-review` が担います。効く場所が違うものを 1 つのフラグで束ねると、「リモートのレビューゲートだけ欲しい」構成を機構で表現できないためです（[リモートレビュー分離への移行](#リモートレビュー分離への移行)）。
 - **`--with-copilot-review` は規範の配置が前提**: 配置するワークフローの雛形は規範パッケージが持つため、規範を配置しない構成では供給元がありません。`--with-playbook` / `--playbook-version` / `--playbook-from` のいずれも指定せずに（または `--without-playbook` と併せて）指定すると、**ファイルを 1 つも書かずに**エラー終了します。
-- **Terraform は cloud 随伴**: `--with-aws` または `--with-gcp` のいずれかを指定すると、Terraform feature + `hashicorp.terraform` 拡張が **1 回だけ** 同梱されます（両指定でも 1 回、cloud 無指定なら入りません）。
+- **Terraform は cloud 随伴**: `--with-aws` / `--with-gcp` / `--with-cloudflare` のいずれかを指定すると、Terraform feature + `hashicorp.terraform` 拡張が **1 回だけ** 同梱されます（複数指定でも 1 回、cloud 無指定なら入りません）。
+- **`--with-cloudflare` は node feature を随伴させます**: wrangler には devcontainer feature が無いため、`scripts/install-ai-tools.sh`（postCreate）が `npm install -g wrangler` で入れます。そのため `--languages` に `node` を含めなくても node feature を入れます。随伴は feature だけで、言語としては扱いません（`acceptance.sh` の言語の検証・`.gitignore` の Node 雛形・言語の拡張は増えません）。`node` を選んだ構成と併用しても node feature は 1 つです。Cloudflare は wrangler をプロジェクトの devDependency で版を固定することを勧めており、ここで入れる wrangler はプロジェクトの外での `wrangler login` / `wrangler whoami` のための既定にとどまります。
 - **AI ツールは明示 opt-in のみ**: `--with-<ai>` を指定したときだけ、CLI 導入・VS Code 拡張・設定ディレクトリの永続化（compose named volume）を行います。トークン有無による自動導入は行いません。
 - **`--with-gemini` と `--with-antigravity` は永続 volume を共有**: `agy` は資格情報を `~/.gemini/antigravity-cli/` に置くため、両者は同じ `~/.gemini` を使います。**どちらか一方でも指定すれば `gemini-storage` が 1 つだけ**作られ、両方指定しても重複しません。認証手段が違う（API キー / OAuth）ので、フラグは束ねず独立にしてあります。片方だけ使う構成をそのまま表現できます。
 - **`--with-codex` は専用の永続 volume**: Codex CLI は資格情報を `~/.codex/auth.json` に置くため、`gemini` / `antigravity` とは別の `codex-storage` を使います。認証手段（ChatGPT アカウントの OAuth または API キー）も設定ディレクトリも他の AI CLI と独立なので、既存のどの装備とも共有しません。
@@ -308,7 +310,7 @@ fi
 - `--no-update-check`（既定: 無効＝確認する。生成物の `scripts/update-check.sh`（新しい版の確認と追従。[新しい版の確認と追従](#新しい版の確認と追従update-check)）を動かさない記録を、ORIGIN に `input:update-check=off` として残します。`--upgrade` は引き継ぎます。`.env` の `UPDATE_CHECK=off` でも止められます。`--update-check` と同時に指定すると止まります。`--accept` とは同時に指定できません）
 - `--update-check`（`--upgrade` と併用して、ORIGIN に記録した `--no-update-check` を外し、確認を有効に戻します。生成時に単独で使っても、未指定と同じです。ORIGIN の `input:update-check` の値が `off` 以外のときは破損として止まり、この指定で直せます）
 - `--with-playbook` / `--without-playbook`（AI 共通ルールの配置。既定: 配置しない）
-- `--without-aws` / `--without-gcp` / `--without-claude` / `--without-gemini` / `--without-antigravity` / `--without-codex` / `--without-copilot` / `--without-copilot-review`（`--with-<名前>` のそれぞれと対になる打ち消し。`--upgrade` では、記録した集合から外し、外したフラグでだけ生成していたファイルのうち手を入れていないものを削除します。`--upgrade` 以外では「付けない」と同じなので受け付けるだけで、既存のファイルには触れません。同じ名前の `--with-<名前>` と同時に指定するとエラーで止まり、何も書きません。下記「`--upgrade` の注意」参照）
+- `--without-aws` / `--without-gcp` / `--without-cloudflare` / `--without-claude` / `--without-gemini` / `--without-antigravity` / `--without-codex` / `--without-copilot` / `--without-copilot-review`（`--with-<名前>` のそれぞれと対になる打ち消し。`--upgrade` では、記録した集合から外し、外したフラグでだけ生成していたファイルのうち手を入れていないものを削除します。`--upgrade` 以外では「付けない」と同じなので受け付けるだけで、既存のファイルには触れません。同じ名前の `--with-<名前>` と同時に指定するとエラーで止まり、何も書きません。下記「`--upgrade` の注意」参照）
 - `--playbook-version <tag>`（既定: 空。既定ソース `ojos/ai-playbook` のタグ tarball への糖衣。`--playbook-from` とは排他。`<tag>` は GitHub の実タグ名をそのまま指定します。例: `v0.1.4`（先頭の `v` を含む）。存在しないタグを指定すると、**ファイルを 1 つも書かずに**明示エラーで終了します）
 - `--playbook-from <path|url>`（既定: 空。ルールの取得元。ディレクトリまたはアーカイブ URL。別 owner・任意 URL・ローカル用）
 - `--playbook-conflict-policy <skip|overwrite|prompt>`（既定: `skip`。**規範ファイル**に既存がある場合の扱い）
@@ -528,7 +530,7 @@ AI エージェントの反復（実装 → 検証 → 修正 → …）を、**
 | `scripts/verify.sh` | `acceptance.sh` を非対話実行し、一意な通過信号（`VERIFY_PASS` / 終了コード 0）を返す接地信号。手前で `check-no-secrets.sh` を実行する |
 | `scripts/check-no-secrets.sh` | 機密混入の検知ゲート（`SECRETS_PASS` / 終了コード 0）。判定の正本で、`verify.sh` と CI が共用する。下記「[機密混入検査](#機密混入検査)」参照 |
 | `scripts/loop-gate.sh` | push / PR 前のローカル事前ゲート。commit identity の検証・`verify.sh`・任意の第二意見レビューを直列で通す単一入口（`GATE_PASS` / 終了コード 0） |
-| `scripts/acceptance-remote.sh` | **外部層**の受け入れ条件（プロジェクトが所有・編集）。`--with-aws` / `--with-gcp` を選んだときだけ配置する骨格のみの雛形。下記「受け入れ条件の二層」参照 |
+| `scripts/acceptance-remote.sh` | **外部層**の受け入れ条件（プロジェクトが所有・編集）。`--with-aws` / `--with-gcp` / `--with-cloudflare` を選んだときだけ配置する骨格のみの雛形。下記「受け入れ条件の二層」参照 |
 
 - `acceptance.sh` は生成時、選択言語ごとに**ルート直下のマニフェストの実在を確認してから**慣習的コマンド（`node`/`package.json`→`npm test`、`go`/`go.mod`→`go test ./...`、`python`/`pyproject.toml`・`requirements.txt`→`python -m pytest`、`php`/`composer.json`→`composer test`、`rust`/`Cargo.toml`→`cargo test`、`ruby`/`Gemfile`→`bundle exec rake`）を実行します。マニフェストが無い言語は理由を出して**スキップ**し（失敗させない）、マニフェストはあるがツールが無い場合は導入手順を添えて**失敗**させます（スキップと混同しない）。1 つも検証を実行できなければ「受け入れ条件が未定義」として**非 0 で終了**します（全スキップで誤って緑になる事故を防ぐ）。スクリプト位置からルートを解決するため、起動時の作業ディレクトリに依存しません。プロジェクトの実態に合わせて編集してください。受け入れ条件が検証可能であるほど、反復が収束しやすくなります。
   - **雛形は、言語ごとの検証の後ろ（「検証を 1 つでも実行したか」の判定の手前）で、配布した衛生検査 4 本（`check-control-chars.sh` / `check-table-breaks.sh` / `check-doc-links.sh` / `check-shell-portability.sh`）を呼びます。** この 4 本は「検証を 1 つでも実行したか」に**数えません**（マニフェストの無い構成が、検査だけで合格にならないようにするため。4 本が通っても、マニフェストが無ければ「受け入れ条件が未定義」で失敗します）。
@@ -600,7 +602,7 @@ bash scripts/loop-gate.sh
 | 層 | 実行体 | 対象 |
 |---|---|---|
 | ローカル層 | `scripts/acceptance.sh`（常に配置） | ネットワークも外部認証も要さない検査。**ループの接地信号** |
-| 外部層 | `scripts/acceptance-remote.sh`（`--with-aws` / `--with-gcp` のいずれかを選んだ場合のみ配置） | 宣言と実際の外部状態が一致しているかの検査。外部認証とネットワークを要する |
+| 外部層 | `scripts/acceptance-remote.sh`（`--with-aws` / `--with-gcp` / `--with-cloudflare` のいずれかを選んだ場合のみ配置） | 宣言と実際の外部状態が一致しているかの検査。外部認証とネットワークを要する |
 
 ```bash
 # ローカル層（既定。scripts/acceptance.sh を実行する）
@@ -614,7 +616,7 @@ VERIFY_ACCEPTANCE=scripts/acceptance-remote.sh bash scripts/verify.sh
 - 外部層の雛形が持つのは骨格だけです（ラベル付きで実行し失敗時だけ出力を見せる `run` ヘルパー、`mktemp` で作る一時ログと `EXIT` トラップ、失敗件数の集計、前提を書く位置）。**具体的な検査は持ちません**（何が外部状態かはプロジェクトごとに違うため）。
 - **検査を足すまで、外部層は失敗します。** 1 件も実行していない状態を合格として報告しません（`acceptance.sh` の「受け入れ条件が未定義」と同じ扱いです）。
 - 前提として、対象サービスへ**認証済みであること**を要求します。雛形は認証を行いません（資格情報をスクリプトへ書き写す経路を作らないため）。未認証やオフラインでの失敗は、宣言と外部状態の乖離ではありません。
-- `--with-aws` / `--with-gcp` を選んでいない構成へは配置しません。外部状態を持たない構成へ空の雛形を配ると、消す作業をさせることになるためです。
+- `--with-aws` / `--with-gcp` / `--with-cloudflare` を選んでいない構成へは配置しません。外部状態を持たない構成へ空の雛形を配ると、消す作業をさせることになるためです。
 
 ### 受け入れ検証の CI ワークフロー
 
@@ -728,6 +730,9 @@ runs-on: ${{ vars.ACTIONS_RUNS_ON || 'ubuntu-latest' }}
 # AWS + GCP（Terraform は 1 回）＋ Copilot
 ./bootstrap.sh --project-name myapp --languages node,go --with-aws --with-gcp --with-copilot
 
+# Cloudflare（wrangler + cloudflared + Terraform。node feature は随伴で入る）
+./bootstrap.sh --project-name myapp --languages go --with-cloudflare
+
 # バックエンドのみ（フロントエンドなし）
 ./bootstrap.sh --project-name backend-api --languages go,python,php
 
@@ -762,6 +767,8 @@ runs-on: ${{ vars.ACTIONS_RUNS_ON || 'ubuntu-latest' }}
 gh auth login                 # GitHub（gh-storage）
 aws sso login                 # --with-aws のとき（aws-storage）
 gcloud auth login             # --with-gcp のとき（gcloud-storage）
+wrangler login                # --with-cloudflare のとき（wrangler-storage）
+cloudflared tunnel login      # --with-cloudflare で Tunnel を使うとき（cloudflared-storage）
 ```
 
 ## Feature フラグ
@@ -775,12 +782,14 @@ gcloud auth login             # --with-gcp のとき（gcloud-storage）
 - `node` / `go` / `python` / `php` / `rust` / `ruby`（`--languages` に含む場合。`python` は uv を `toolsToInstall` に同梱）
 - `aws-cli`（`--with-aws` の場合）
 - `google-cloud-cli`（`--with-gcp` の場合、外部 `dhoeric` feature を利用）
-- `terraform`（`--with-aws` または `--with-gcp` の場合、1 回）
+- `cloudflared`（`--with-cloudflare` の場合、外部 `devcontainers-extra` feature を利用）
+- `node`（`--with-cloudflare` の場合も随伴で。`--languages` に `node` を含むときと合わせて 1 回）
+- `terraform`（`--with-aws` / `--with-gcp` / `--with-cloudflare` のいずれかの場合、1 回）
 
 ## VS Code 拡張（Remote）
 - `ms-azuretools.vscode-containers` は常に配線します。
 - 言語 language server 拡張は選択言語に応じて配線します（上記「言語サポート」参照）。
-- `--with-aws`: `amazonwebservices.aws-toolkit-vscode`。`--with-gcp`: `GoogleCloudTools.cloudcode`。いずれかの cloud 指定で `hashicorp.terraform`。
+- `--with-aws`: `amazonwebservices.aws-toolkit-vscode`。`--with-gcp`: `GoogleCloudTools.cloudcode`。`--with-cloudflare`: `cloudflare.cloudflare-workers-bindings-extension`。いずれかの cloud 指定で `hashicorp.terraform`。
 - `--with-claude`: `anthropic.claude-code`。`--with-gemini`: `Google.gemini-cli-vscode-ide-companion`。`--with-copilot`: `github.copilot` / `github.copilot-chat`。`--with-antigravity` は拡張を追加しません（CLI のみ）。
 
 ## ネイティブ Linux の Docker でのワークスペースの所有者
@@ -828,7 +837,7 @@ codex は、コマンドを読み取り専用などのサンドボックスの�
 
 | 種類 | 供給元 | 永続化 |
 |---|---|---|
-| 認証（GitHub / cloud / AI CLI） | **コンテナ内でのログイン**（`gh auth login` / `aws sso login` / `gcloud auth login` / `claude /login`）。GitHub だけは `.env` の `GH_TOKEN` で PAT に固定する経路もあります（[理由](#github-認証だけが例外である理由)）。`GITHUB_TOKEN` は[供給元にしません](#github_token-は設定しない) | named volume（`gh-storage` / `aws-storage` / `gcloud-storage` / `<ai>-storage`）。リビルドを跨いで残る |
+| 認証（GitHub / cloud / AI CLI） | **コンテナ内でのログイン**（`gh auth login` / `aws sso login` / `gcloud auth login` / `wrangler login` / `claude /login`）。GitHub だけは `.env` の `GH_TOKEN` で PAT に固定する経路もあります（[理由](#github-認証だけが例外である理由)）。`GITHUB_TOKEN` は[供給元にしません](#github_token-は設定しない) | named volume（`gh-storage` / `aws-storage` / `gcloud-storage` / `wrangler-storage` / `cloudflared-storage` / `<ai>-storage`）。リビルドを跨いで残る |
 | プロジェクト固有値（API キー・コミット identity） | **プロジェクトの `.env`**（雛形: 生成される `.env.example`） | ファイルとして目に見える。`scripts/load-project-env.sh` が読む |
 
 `.env.example` が持つキー:
@@ -1129,7 +1138,7 @@ OAuth トークン（`CLAUDE_CODE_OAUTH_TOKEN`）を `remoteEnv` へ注入する
 - `.claude/agents/explorer.md` / `.claude/agents/implementer.md`（`--with-claude` を併せて指定した場合のみ。委譲先エージェント定義）
 - `.claude/rules/ai-playbook*.md`（`--with-claude` を併せて指定した場合のみ。共通規範を常時と条件付きに分けた規則。正本の印に従って生成する。下記「[AI 共通ルールの配置](#ai-共通ルールの配置)」参照）
 
-`--with-aws` / `--with-gcp` のいずれかを選択した場合は、加えて次を出力します（規範の配置は前提としません）。
+`--with-aws` / `--with-gcp` / `--with-cloudflare` のいずれかを選択した場合は、加えて次を出力します（規範の配置は前提としません）。
 
 - `scripts/acceptance-remote.sh`（**外部層**の受け入れ条件の雛形。宣言と実際の外部状態の一致を検証する骨格のみ。上記「受け入れ条件の二層」参照）
 
@@ -1372,7 +1381,8 @@ github/gitignore のテンプレートは言語・OS・エディタの生成物�
 |---|---|---|
 | `--with-claude` | `.mcp.json` | プロジェクトスコープの MCP 設定。トークン方式の MCP サーバを追加すると**平文の資格情報がここへ入る**ため、`.env` と同じ扱いにします |
 | `--with-claude` | `.claude/worktrees/` | 中身はリポジトリ全体のチェックアウトそのもので、除外しないと `git add .` で**リポジトリが自分自身を抱え込みます** |
-| `--with-aws` / `--with-gcp` | `**/.terraform/*` / `*.tfstate` / `*.tfstate.*` / `*.tfvars` / `*.tfvars.json` / `tfplan` / `*.tfplan` / `crash.log` / `crash.*.log` / `override.tf` 系 / `.terraformrc` / `terraform.rc` | **tfstate は機密を平文で保持します。** tfvars も同様に機密を含みやすく、plan の出力は**変数の値が解決済みで展開される**ため state / tfvars と同じ理由で機密が載ります（`-out=tfplan` が慣用のため、拡張子なしと `*.tfplan` の両方を書きます） |
+| `--with-aws` / `--with-gcp` / `--with-cloudflare` | `**/.terraform/*` / `*.tfstate` / `*.tfstate.*` / `*.tfvars` / `*.tfvars.json` / `tfplan` / `*.tfplan` / `crash.log` / `crash.*.log` / `override.tf` 系 / `.terraformrc` / `terraform.rc` | **tfstate は機密を平文で保持します。** tfvars も同様に機密を含みやすく、plan の出力は**変数の値が解決済みで展開される**ため state / tfvars と同じ理由で機密が載ります（`-out=tfplan` が慣用のため、拡張子なしと `*.tfplan` の両方を書きます） |
+| `--with-cloudflare` | `.dev.vars` / `.dev.vars.*` / `.env` / `.env.*`（`.dev.vars.example` と `.env.example` は除外しない）/ `.wrangler/` / `node_modules/` | **`.dev.vars` と `.env` は `wrangler dev` が読む手元の secret の置き場で、値を平文で持ちます。** 値の無い雛形だけを共有します。`.env` と `node_modules/` は Node の雛形にもありますが、node を言語に選ばない構成（node feature は随伴）では入らないため、ここでも外します。`.wrangler/` は `wrangler dev` のローカル状態（KV / D1 / R2 の模擬データ）です |
 
 > **`.claude/` はディレクトリごと除外しません。** `.claude/skills/` には追跡する成果物（intake 起点スキル・land 起点スキル）が入るため、`.claude/worktrees/` だけを除外します。
 
@@ -1412,7 +1422,7 @@ github/gitignore のテンプレートは言語・OS・エディタの生成物�
 | `scripts/verify-commit-identity.sh` | そのまま書き出す | — |
 | `scripts/verify-commit-identity-selftest.sh` | そのまま書き出す | — |
 | `scripts/verify.sh` | そのまま書き出す | — |
-| `scripts/acceptance-remote.sh` | そのまま書き出す（`--with-aws` / `--with-gcp` 選択時のみ配置） | — |
+| `scripts/acceptance-remote.sh` | そのまま書き出す（`--with-aws` / `--with-gcp` / `--with-cloudflare` 選択時のみ配置） | — |
 | `scripts/acceptance.sh` | 生成時に展開 | 選択言語のマニフェストに応じた検証行。**生成後はプロジェクトが所有・編集します** |
 | `scripts/fix-mount-owner.sh` | 生成時に展開 | `--with-*` で配線した永続 volume のマウント先 |
 | `scripts/install-ai-tools.sh` | 生成時に展開 | `--with-<ai>` で選んだ AI CLI の導入行 |
@@ -1421,7 +1431,7 @@ github/gitignore のテンプレートは言語・OS・エディタの生成物�
 - **「そのまま書き出す」側は、生成先で編集しないことを想定しています。** `--force` を付けて再実行するとテンプレートの内容へ戻ります（[再実行したときの挙動](#再実行したときの挙動)）。恒久的に変えたい場合はテンプレート側を直してください。
 - **「生成時に展開」側は、生成後にプロジェクトが手を入れる前提です。** とくに `scripts/acceptance.sh` は雛形であり、プロジェクトの実態（テスト・ビルド・lint・E2E）へ合わせて書き換えることを想定しています。
 
-- **配置されるかどうかは、この 2 分類とは別軸です。** `scripts/acceptance-remote.sh` は展開を持たない（そのまま書き出す）一方で、配置は `--with-aws` / `--with-gcp` の選択に従います。
+- **配置されるかどうかは、この 2 分類とは別軸です。** `scripts/acceptance-remote.sh` は展開を持たない（そのまま書き出す）一方で、配置は `--with-aws` / `--with-gcp` / `--with-cloudflare` の選択に従います。
 
 この開発リポジトリ自身も DCB の生成物を取り込んで使っており、`scripts/` はテンプレートの写しにあたります。上表のうち**写しを持つもの**は、正本と写しがバイト一致していることを `tests/test-template-mirror.sh` の `MIRRORED_RELS` が機械照合します（片方だけ直しても両方のテストが緑になり、配布物と手元が黙って食い違うため）。**対象をここへ書き並べません。** 書き並べると、写しを 1 本足すたびにこの文章だけが古い本数を言い続けます（`.ai-playbook/shared-ai-rules.md` 12 章「一覧の複製は機械照合で担保する」）。現在の対象は `tests/test-template-mirror.sh` の `MIRRORED_RELS` を参照してください。「生成時に展開」側はプレースホルダを持ち一致し得ないので検査対象外（`EXCLUDED_RELS`）です。`scripts/acceptance-remote.sh` も検査対象外ですが理由が異なり、**この開発リポジトリが写しを持たない**（cloud 装備を使わないため）ので比べる相手がありません（`EXCLUDED_NO_COPY_RELS`）。いずれも判断と理由を同テストのコメントに残し、写しを置いた時点で一致必須へ移す判断が要ることも機械で担保しています（「検査していない」と「検査対象外と判断した」を読み分けられるようにするため）。
 
@@ -1480,7 +1490,7 @@ github/gitignore のテンプレートは言語・OS・エディタの生成物�
 | スクリプト検査 | 生成した各スクリプトの `bash -n` 構文検査（NG なら FAIL）と実行ビットの有無（無ければ WARN） |
 | 衛生検査の配線 | 生成先に衛生検査 4 本（`check-control-chars.sh` / `check-table-breaks.sh` / `check-doc-links.sh` / `check-shell-portability.sh`）のいずれかがあり、`scripts/acceptance.sh` がそのファイル名を参照していなければ `[WARN]`（件数と配線の例を添える。`--strict` では非 0）。ファイル名がコメントにあるだけでも参照と見なすので、意図して呼ばない検査はファイル名と理由をコメントで書けば WARN が出ない。`acceptance.sh` が無いときは判定しない。`doctor.sh` は単体で取得されうるため、4 本の一覧は自前で持つ（`bootstrap.sh` と同じ内容。`tests/test-hygiene-wiring.sh` が照合する） |
 | 生成物の由来（下記） | `.devcontainer/ORIGIN`（[生成物の由来の記録](#生成物の由来の記録devcontainerorigin)）と現物を突き合わせ、生成時からの変更・記録した版が古いことを検出する |
-| 実行時コマンドの可用性 | `bash` / `jq` / `perl` / `gh`。`devcontainer.json` の features から検出した言語ランタイム（`rust` は feature 名と実行ファイル名が異なるため `cargo` で判定。`ruby` は一致するため `ruby` で判定）。`--with-aws` / `--with-gcp` で配線した cloud CLI（`aws` / `gcloud` / `terraform`）。`docker-outside-of-docker` を配線していれば `docker`。いずれも不在は WARN |
+| 実行時コマンドの可用性 | `bash` / `jq` / `perl` / `gh`。`devcontainer.json` の features から検出した言語ランタイム（`rust` は feature 名と実行ファイル名が異なるため `cargo` で判定。`ruby` は一致するため `ruby` で判定）。`--with-aws` / `--with-gcp` / `--with-cloudflare` で配線した cloud CLI（`aws` / `gcloud` / `cloudflared` / `wrangler` / `terraform`。feature を持たない `wrangler` は cloudflared の feature を印に検査する）。`docker-outside-of-docker` を配線していれば `docker`。いずれも不在は WARN |
 | Claude Code の版 | 対象の `.claude/settings.json` が `blockWritesOutsideWorkingDirectories` を true で持ち、`claude` が PATH にあるときだけ、`claude --version` を下限 2.1.314 と数値比較する。古い（`blockWritesOutsideWorkingDirectories` が黙って無視される）または読めなければ WARN |
 
 **`${localEnv:` の検出がこの診断の中核です。** 「[資格情報の扱い](#資格情報の扱い)」で述べたホスト資格情報の非注入は、方針を書いただけでは守られません。`remoteEnv` へホスト環境変数の参照が復活していないことを doctor が機械的に検査し、見つけたら FAIL にします。作業ディレクトリの受け渡し（`${localWorkspaceFolder}`）は `localEnv` ではないため対象外です。

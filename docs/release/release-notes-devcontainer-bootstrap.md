@@ -6,6 +6,15 @@
 >
 > 同じ理由で、issue 参照は `ojos/ai-packages-dev#NNN` の形で書いてください。裸の `#NNN` は GitHub のオートリンクが**配布先リポジトリの issue** として解決するため、配布後は存在しない issue や無関係な issue を指します。
 
+## 未リリース
+
+### Summary
+- **`--with-cloudflare` / `--without-cloudflare` を足した**（ojos/ai-packages-dev#731）。AWS・GCP と同じ並びの cloud 装備で、cloudflared の feature（`ghcr.io/devcontainers-extra/features/cloudflared:1`）・wrangler・`cloudflare.cloudflare-workers-bindings-extension` 拡張・Terraform（cloud 随伴。複数の cloud を選んでも 1 回）を入れる。wrangler には devcontainer feature が無いため、`scripts/install-ai-tools.sh`（postCreate）が npm から入れ、node feature を随伴させる（`--languages` に node を含めなくてよい。言語としては扱わず、`acceptance.sh` の言語の検証や `.gitignore` の Node 雛形は増えない）。ログインの資格情報は `wrangler-storage`（`~/.config/.wrangler`）と `cloudflared-storage`（`~/.cloudflared`）の named volume でリビルドを跨いで残す。`scripts/acceptance-remote.sh` を配り、生成先の `.gitignore` は `.dev.vars` / `.dev.vars.*` / `.env` / `.env.*`（`wrangler dev` が読む手元の secret。`.dev.vars.example` と `.env.example` は残す）、`.wrangler/`、`node_modules/`（node を言語に選ばない構成でも wrangler を devDependency で固定できるように）を外す。`doctor.sh` と `scripts/post-rebuild-check.sh` は `cloudflared` と `wrangler` を検査する。
+- 生成先の `.gitignore` の Terraform の節の見出しのコメントを `# Terraform (cloud の --with-* の随伴)` に変えた（随伴の条件に cloudflare が加わったため）。
+
+### 移行
+- フラグを付けない構成の生成物は変わらない。`--with-aws` / `--with-gcp` の構成では、`bootstrap.sh --upgrade`（または `scripts/update-check.sh` の追従）で `.gitignore` の管理セクションの上のコメント 1 行が書き換わる。破壊的変更はない。
+
 ## v0.25.1
 
 ### Summary

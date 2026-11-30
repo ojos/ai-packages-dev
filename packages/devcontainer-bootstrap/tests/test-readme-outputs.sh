@@ -79,7 +79,7 @@ impl_outputs() {
   bash "$BOOTSTRAP" \
     --project-name outcheck \
     --languages node,go,python,php,rust,ruby \
-    --with-aws --with-gcp --with-claude --with-gemini --with-copilot \
+    --with-aws --with-gcp --with-cloudflare --with-claude --with-gemini --with-copilot \
     --with-copilot-review \
     --with-playbook \
     --base-image "$TEST_BASE_IMAGE" \

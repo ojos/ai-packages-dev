@@ -650,9 +650,9 @@ else
   fail "装備なしの構成で生成そのものが失敗している（条件付き一覧の終了ステータスを確認）"
 fi
 
-it "--with-aws / --with-gcp のいずれかで acceptance-remote.sh を配置する"
+it "--with-aws / --with-gcp / --with-cloudflare のいずれかで acceptance-remote.sh を配置する"
 missing=""
-for flag in --with-aws --with-gcp; do
+for flag in --with-aws --with-gcp --with-cloudflare; do
   o="$(new_workdir)/p"
   run_bootstrap "$o" "$flag" >/dev/null 2>&1
   [[ -f "$o/scripts/acceptance-remote.sh" ]] || missing="$missing $flag"

@@ -34,7 +34,7 @@ fi
 
 it "全 --with-* 指定の生成物も updateRemoteUserUID を無効にしない"
 out="$(new_workdir)/p"
-run_bootstrap "$out" --with-aws --with-gcp --with-claude --with-gemini --with-antigravity --with-codex --with-copilot >/dev/null 2>&1
+run_bootstrap "$out" --with-aws --with-gcp --with-cloudflare --with-claude --with-gemini --with-antigravity --with-codex --with-copilot >/dev/null 2>&1
 if uid_update_enabled "$out/.devcontainer/devcontainer.json"; then
   pass
 else

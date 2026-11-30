@@ -14,7 +14,7 @@ PROJECT_NAME=""
 OUTPUT_DIR=""
 LANGUAGES=()
 # --with-* で選択された装備（cloud / AI ツール / リモート機構）の集合。空既定。
-# 例: aws gcp claude gemini copilot copilot-review。has_with で参照する。
+# 例: aws gcp cloudflare claude gemini copilot copilot-review。has_with で参照する。
 # 判定は完全一致なので、copilot-review を足しても copilot の判定には影響しない。
 WITH_SET=()
 # --without-<名前> で打ち消された装備の集合。--upgrade が記録した集合から外す。
@@ -132,6 +132,8 @@ options:
   --languages <csv>           Language runtimes (CSV: node,go,python,php,rust,ruby) (required)
   --with-aws                  Install AWS CLI + Terraform (feature/extension)
   --with-gcp                  Install Google Cloud CLI + Terraform (feature/extension)
+  --with-cloudflare           Install wrangler + cloudflared + Terraform (feature/extension;
+                              wrangler is installed with npm, so the node feature is added)
   --with-claude               Install Claude Code CLI + extension (persisted)
   --with-gemini               Install Gemini CLI + extension (persisted)
   --with-antigravity          Install Antigravity CLI (agy; OAuth only, persisted)
@@ -139,8 +141,8 @@ options:
   --with-copilot              Install GitHub Copilot CLI + extensions (persisted)
   --with-copilot-review       Place the remote review-gate workflows only
                               (requires rules placement; no local tooling)
-  --without-<name>            Counterpart of each --with-<name> above (aws, gcp, claude,
-                              gemini, antigravity, codex, copilot, copilot-review).
+  --without-<name>            Counterpart of each --with-<name> above (aws, gcp, cloudflare,
+                              claude, gemini, antigravity, codex, copilot, copilot-review).
                               With --upgrade, removes it from the recorded set and deletes
                               the files only it generated, if unmodified (modified ones
                               are kept and reported; --dry-run prints plan: remove).
@@ -214,7 +216,8 @@ options:
 
 notes:
   Cloud/AI tooling is opt-in via --with-* flags (no --mode). Terraform is
-  bundled automatically when --with-aws or --with-gcp is given (once).
+  bundled automatically when --with-aws, --with-gcp or --with-cloudflare is
+  given (once).
   AI CLIs are installed only when their --with flag is present (no token-based
   auto-install); each --with AI tool also adds its VS Code extension and
   persists its config across rebuilds.
@@ -229,7 +232,8 @@ notes:
   Credentials are never injected from the host. remoteEnv carries only
   LOCAL_WORKSPACE_FOLDER; authenticate inside the container (gh auth login,
   claude /login, ...). Those logins survive a rebuild: gh is always persisted
-  (gh-storage), and aws / gcloud and the config dirs of the AI CLIs are
+  (gh-storage), and aws / gcloud / wrangler / cloudflared and the config dirs
+  of the AI CLIs are
   persisted in named volumes when their --with-* flag is given.
   Project-scoped values such as GEMINI_API_KEY belong in the project .env,
   which scripts/load-project-env.sh reads.
@@ -629,6 +633,10 @@ while [[ $# -gt 0 ]]; do
     --languages)        IFS=',' read -ra LANGUAGES <<< "$2"; shift 2 ;;
     --with-aws)         WITH_SET+=("aws"); shift ;;
     --with-gcp)         WITH_SET+=("gcp"); shift ;;
+    # wrangler（Workers の CLI）と cloudflared（Tunnel）を 1 つのフラグで入れる。
+    # wrangler には devcontainer feature が無いため npm で入れ、node feature を随伴させる
+    # （node_feature_active）。cloudflared は feature で入れる（with_feature_path）。
+    --with-cloudflare)  WITH_SET+=("cloudflare"); shift ;;
     --with-claude)      WITH_SET+=("claude"); shift ;;
     --with-gemini)      WITH_SET+=("gemini"); shift ;;
     # --with-gemini には束ねない。認証手段が違い（API キー / OAuth）、片方だけ
@@ -650,6 +658,7 @@ while [[ $# -gt 0 ]]; do
     # 以外では「付けない」と同じなので受け付けるだけで、既存のファイルには触れない。
     --without-aws)               WITHOUT_SET+=("aws"); shift ;;
     --without-gcp)               WITHOUT_SET+=("gcp"); shift ;;
+    --without-cloudflare)        WITHOUT_SET+=("cloudflare"); shift ;;
     --without-claude)            WITHOUT_SET+=("claude"); shift ;;
     --without-gemini)            WITHOUT_SET+=("gemini"); shift ;;
     --without-antigravity)       WITHOUT_SET+=("antigravity"); shift ;;
@@ -1507,7 +1516,7 @@ template_rel_paths() {
 conditional_template_rel_paths() {
   # 外部層の受け入れ条件は、外部状態を持つ構成だけへ配る。cloud 装備を選んでいない
   # 構成へ空の雛形を配ると、使わないファイルを消す作業をさせることになる。
-  if has_with aws || has_with gcp; then
+  if has_with aws || has_with gcp || has_with cloudflare; then
     printf '%s\n' 'scripts/acceptance-remote.sh'
   fi
   # 依存の同期検査は npm の記録を読む。node を選んでいない構成へ配っても、常に
@@ -1627,7 +1636,7 @@ TMPL
       ;;
     '.devcontainer/devcontainer.json')
       # docker はリッチさ（buildx + compose-switch）を全生成物で標準化。
-      # cloud（aws/gcp/terraform）と cloud/AI の VS Code 拡張は --with-* に応じて
+      # cloud（aws/gcp/cloudflare/terraform）と cloud/AI の VS Code 拡張は --with-* に応じて
       # 条件配線する（__IF_WITH_*__ / __WITH_EXTENSIONS__ を render_content が処理）。
       # 条件行は末尾カンマ付きで置き、write_file の perl 除去 + jq 整形で末尾カンマを畳む。
       # 静的解析器 shellcheck は ripgrep / tmux と同じく常時同梱する（--with-* を増やさない）。
@@ -1665,6 +1674,7 @@ __SECURITY_OPT__
     "__IF_RUNTIME_RUBY__": "ghcr.io/devcontainers/features/ruby:1",
     "__IF_WITH_AWS__": "ghcr.io/devcontainers/features/aws-cli:1",
     "__IF_WITH_GCP__": "ghcr.io/dhoeric/features/google-cloud-cli:1",
+    "__IF_WITH_CLOUDFLARE__": "ghcr.io/devcontainers-extra/features/cloudflared:1",
     "__IF_WITH_TERRAFORM__": "ghcr.io/devcontainers/features/terraform:1"
   },
   "remoteEnv": {
@@ -12482,20 +12492,32 @@ with_feature_path() {
   case "$1" in
     aws)       printf 'ghcr.io/devcontainers/features/aws-cli:1' ;;
     gcp)       printf 'ghcr.io/dhoeric/features/google-cloud-cli:1' ;;
+    cloudflare) printf 'ghcr.io/devcontainers-extra/features/cloudflared:1' ;;
     terraform) printf 'ghcr.io/devcontainers/features/terraform:1' ;;
     *)         printf '' ;;
   esac
 }
 
-# with-feature を配線するか。Terraform は cloud（aws または gcp）の随伴で、
+# with-feature を配線するか。Terraform は cloud（aws / gcp / cloudflare）の随伴で、
 # いずれかが選択されていれば 1 回だけ有効化する。
 with_feature_active() {
   case "$1" in
-    aws)       has_with aws ;;
-    gcp)       has_with gcp ;;
-    terraform) has_with aws || has_with gcp ;;
-    *)         return 1 ;;
+    aws)        has_with aws ;;
+    gcp)        has_with gcp ;;
+    cloudflare) has_with cloudflare ;;
+    terraform)  has_with aws || has_with gcp || has_with cloudflare ;;
+    *)          return 1 ;;
   esac
+}
+
+# 言語の devcontainer feature を配線するか。--languages で選んだ言語に加え、node は
+# --with-cloudflare の随伴で入れる（wrangler を npm で入れるため）。随伴は feature だけで、
+# LANGUAGES には足さない。足すと acceptance.sh の言語検証・.gitignore の Node 雛形・
+# 言語の拡張まで変わり、選んでいないものが生成物に増える。
+# feature のキーは 1 つなので、node を選んだうえで --with-cloudflare を足しても二重にならない。
+runtime_feature_active() {
+  has_language "$1" && return 0
+  [[ "$1" == "node" ]] && has_with cloudflare
 }
 
 # 選択した AI ツールの CLI 情報（コマンド名 npmパッケージ）。空行は返さない。
@@ -12568,7 +12590,7 @@ selected_ai_tools() {
 # gh は github-cli feature が構成に依らず常時入るため、常に永続化する。
 # 資格情報をホストから注入しなくなった以上、コンテナ内のログインが唯一の認証手段で
 # あり、それが rebuild のたびに消えると実用に耐えない。
-# cloud（aws / gcloud）は該当の --with-* を選んだときだけ定義する。未選択の構成に
+# cloud（aws / gcloud / wrangler / cloudflared）は該当の --with-* を選んだときだけ定義する。未選択の構成に
 # 使われない volume を作らないため。
 #
 # gemini と antigravity は同じ "gemini /home/vscode/.gemini" を出すため、両方を
@@ -12581,6 +12603,13 @@ persisted_storages() {
     printf '%s %s\n' gh /home/vscode/.config/gh
     with_feature_active aws && printf '%s %s\n' aws /home/vscode/.aws
     with_feature_active gcp && printf '%s %s\n' gcloud /home/vscode/.config/gcloud
+    # wrangler は XDG の設定ディレクトリ（~/.config/.wrangler）へログインの資格情報を置く
+    # （~/.wrangler が既にあればそちらを使うが、新しいコンテナには無い）。cloudflared は
+    # `cloudflared tunnel login` の証明書と Tunnel の資格情報を ~/.cloudflared へ置く。
+    if with_feature_active cloudflare; then
+      printf '%s %s\n' wrangler /home/vscode/.config/.wrangler
+      printf '%s %s\n' cloudflared /home/vscode/.cloudflared
+    fi
     while IFS= read -r t; do
       [[ -n "$t" ]] || continue
       dir="$(ai_config_dir "$t")"
@@ -12707,7 +12736,7 @@ CLAUDE_IGNORES
     if with_feature_active terraform; then
       cat <<'TERRAFORM_IGNORES'
 
-# Terraform (--with-aws / --with-gcp)
+# Terraform (cloud の --with-* の随伴)
 # tfstate は機密を平文で保持する。tfvars も同じく機密を含みやすい。
 **/.terraform/*
 *.tfstate
@@ -12730,6 +12759,27 @@ override.tf.json
 terraform.rc
 # .terraform.lock.hcl はプロバイダ版の固定に必要なため、意図して除外しない。
 TERRAFORM_IGNORES
+    fi
+
+    if with_feature_active cloudflare; then
+      cat <<'CLOUDFLARE_IGNORES'
+
+# Cloudflare Workers (--with-cloudflare)
+# .dev.vars と .env は wrangler dev が読む手元の secret の置き場で、値を平文で持つ。
+# 環境ごとの .dev.vars.<環境名> / .env.<環境名> も同じ。値の無い雛形だけを共有する。
+# .env は言語の雛形（Node）にもあるが、node を言語に選ばない構成では外れないため、ここでも外す。
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+# wrangler dev のローカル状態（KV / D1 / R2 の模擬データ）と一時ファイル。
+.wrangler/
+# wrangler をプロジェクトの devDependency で固定したときの依存。node を言語に選ばない
+# 構成（node feature は随伴）では Node の雛形が入らず、ほかに外すものが無い。
+node_modules/
+CLOUDFLARE_IGNORES
     fi
   )"
 
@@ -12898,11 +12948,12 @@ build_language_extensions_block() {
 
 # 選択した装備の VS Code 拡張を、extensions 配列へ入れる JSON 断片として返す。
 # 各エントリは末尾カンマ付き。write_file の末尾カンマ除去（perl）+ jq 整形が畳む。
-# cloud（aws/gcp/terraform）は with_feature_active、AI ツールは has_with で判定。
+# cloud（aws/gcp/cloudflare/terraform）は with_feature_active、AI ツールは has_with で判定。
 build_with_extensions_block() {
   local out=""
   with_feature_active aws       && out+="        \"amazonwebservices.aws-toolkit-vscode\","$'\n'
   with_feature_active gcp       && out+="        \"GoogleCloudTools.cloudcode\","$'\n'
+  with_feature_active cloudflare && out+="        \"cloudflare.cloudflare-workers-bindings-extension\","$'\n'
   with_feature_active terraform && out+="        \"hashicorp.terraform\","$'\n'
   has_with claude  && out+="        \"anthropic.claude-code\","$'\n'
   has_with gemini  && out+="        \"Google.gemini-cli-vscode-ide-companion\","$'\n'
@@ -13186,6 +13237,13 @@ build_ai_install_block() {
       out+="install_if_missing $cmd \"$pkg\""$'\n'
     fi
   done < <(selected_ai_tools)
+  # wrangler は AI CLI ではないが、npm 配布で devcontainer feature が無いため、同じ
+  # install_if_missing で postCreate に入れる（npm は node feature の随伴で入る）。
+  # Cloudflare は wrangler をプロジェクトの devDependency で固定することを勧めており、
+  # ここで入れる版はプロジェクト外での wrangler login / whoami 用の既定にとどまる。
+  if has_with cloudflare; then
+    out+="install_if_missing wrangler \"wrangler\""$'\n'
+  fi
   # --claude-remote-control のときだけ、設定のマージを呼ぶ（関数は __CLAUDE_FUNCTION_LINES__）。
   # claude の導入行（上の loop）より後ろに置く。未指定なら 1 行も足さない。
   if [[ "$CLAUDE_REMOTE_CONTROL" == "true" ]]; then
@@ -13739,9 +13797,10 @@ build_volume_check_block() {
 build_with_check_block() {
   local out=""
   local checks="" name cmd
-  # 表示順: cloud（aws gcp terraform）→ AI（claude gemini copilot）
+  # 表示順: cloud（aws gcp cloudflare terraform）→ AI（claude gemini copilot）
   with_feature_active aws       && checks+="aws "
   with_feature_active gcp       && checks+="gcloud "
+  with_feature_active cloudflare && checks+="cloudflared wrangler "
   with_feature_active terraform && checks+="terraform "
   has_with claude  && checks+="claude "
   has_with gemini  && checks+="gemini "
@@ -13806,7 +13865,7 @@ render_content() {
   for lang in node go python php rust ruby; do
     local lang_upper lang_options
     lang_upper=$(printf '%s' "$lang" | tr '[:lower:]' '[:upper:]')
-    if has_language "$lang"; then
+    if runtime_feature_active "$lang"; then
       # 既定は素の feature（options 無し）。python だけは uv を同梱する。
       # python feature には uv 専用オプションが無いため、pipx 導入の toolsToInstall
       # に uv を追記する。toolsToInstall は上書き（既定リストを置換）なので、既定
@@ -13820,12 +13879,12 @@ render_content() {
       sed_args+=(-e "/\"__IF_RUNTIME_${lang_upper}__\"/d")
     fi
   done
-  # cloud feature（aws/gcp/terraform）を with-set に応じて配線する。言語と同型だが
+  # cloud feature（aws/gcp/cloudflare/terraform）を with-set に応じて配線する。言語と同型だが
   # feature path が名前と 1 対 1 でないため with_feature_path で解決する。terraform は
-  # with_feature_active により「aws または gcp」で有効化される。sed 区切りは path に
+  # with_feature_active により「aws / gcp / cloudflare のいずれか」で有効化される。sed 区切りは path に
   # 含まれる / を避けて | を使う（path に | は無い）。
   local wf wf_upper wf_path
-  for wf in aws gcp terraform; do
+  for wf in aws gcp cloudflare terraform; do
     wf_upper=$(printf '%s' "$wf" | tr '[:lower:]' '[:upper:]')
     wf_path="$(with_feature_path "$wf")"
     if with_feature_active "$wf"; then
